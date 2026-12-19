@@ -292,8 +292,11 @@ remove(binned_events)
 ## SPIDER - calculate proportion of time spent in area of interest (SPLIT by TRIAL, by participant)
 ## preparation
 ```{r}
+# subset dataframe to spider data only
+data_spider <- data[data$video=="spider.mp4",]
+
 # Total fixation duration per session, counting each fixation row once
-session_totals <- data[data$video=="spider.mp4",] %>%
+session_totals <- data_spider %>%
   group_by(RECORDING_SESSION_LABEL, viewing_repetition) %>%
   summarise(
     total_fixation_duration = sum(CURRENT_FIX_DURATION, na.rm = TRUE),
@@ -301,1098 +304,58 @@ session_totals <- data[data$video=="spider.mp4",] %>%
   )
 
 
-# redefine regions of interest
-data$CURRENT_FIX_INTEREST_AREAS
+# collaps regions of interest 
+# region 1 and 6 -> "Signer"
+# region 2 and 4 -> "Word"
+# region 5 and 7 -> "Spider"
+# region 3 -> "Number_Symbol"
 
+# define function parse areas
+parse_areas <- function(x) {
+  if (is.null(x) || length(x) == 0 || all(is.na(x))) {
+    return(numeric(0))
+  }
+  text <- paste(as.character(x), collapse = " ")
+  if (grepl("character\\s*\\(\\s*0\\s*\\)", text)) {
+    return(numeric(0))
+  }
+  numbers <- regmatches(text, gregexpr("[0-9]+", text))[[1]]
+  if (length(numbers) == 0) numeric(0) else unique(as.numeric(numbers))
+}
 
-
-# Duration per area, then proportion of each session's total duration
-area_duration <- data[data$video=="spider.mp4",] %>%
-  unnest_longer(CURRENT_FIX_INTEREST_AREAS, values_to = "area") %>%
-  filter(!is.na(area)) %>%
-  group_by(RECORDING_SESSION_LABEL,viewing_repetition, area) %>%
-  summarise(
-    area_duration = sum(CURRENT_FIX_DURATION, na.rm = TRUE),
-    .groups = "drop"
-  ) %>%
-  left_join(session_totals, by = c("RECORDING_SESSION_LABEL", "viewing_repetition")) %>%
-  mutate(
-    proportion_of_total = area_duration / total_fixation_duration,
-    percent_of_total = 100 * proportion_of_total
+# define function collapse areas
+collapse_spider_areas <- function(x) {
+  areas <- parse_areas(x)
+  # This order determines the order in the output vector
+  c(
+    if (any(areas %in% c(1, 6))) "Signer",
+    if (any(areas %in% c(2, 4))) "Word",
+    if (any(areas %in% c(5, 7))) "Spider",
+    if (3 %in% areas) "Number_Symbol"
   )
-
-# merge with dictionary
-test <- merge(area_duration, dictionary[dictionary$Video=="Spider",], by.x = "area", by.y = "Interest_Area_Number", all.x = TRUE)
-
-# merge with demographics
-test <- merge(test, demographics, by.x = "RECORDING_SESSION_LABEL", by.y = "LAVA_Lab_ID", all.x = TRUE)
-```
-
-# spider fixations face
-```{r}
-spider_fix_face<- ggplot(test[test$Label=="Face",], aes(x = viewing_repetition, y = percent_of_total)) +
-  geom_point(aes(color = factor(RECORDING_SESSION_LABEL)), position = position_jitter(width = 0.12, height = 0),
-             alpha = 0.7, size = 3, na.rm = TRUE) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  labs(x = "Trial", y = "CURRENT_FIX_DURATION", color = "Recording session") +
-  theme_classic()
-
-# plot the plot
-spider_fix_face
-
-
-# analysis
-summary(m0 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=test))
-
-```
-
-### 1 fixations face
-```{r}
-# plot trendline and individual points
-spider_fix_area1 <-  ggplot(
-  test[test$Label == "Face", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 1 - signer's face",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-
-# plot by participant 
-spider_fix_area1_byparticipant <- ggplot(
-  test[test$Label == "Face", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_line(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.6,
-    na.rm = TRUE
-  ) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 1 - signer's face",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-# plot the plot
-spider_fix_area1
-spider_fix_area1_byparticipant
-
-# analysis
-summary(m1 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=test))
-```
-
-### 2 Small Spider
-```{r}
-# plot trendline and individual points
-spider_fix_area2 <-  ggplot(
-  test[test$Label == "Small_Spider", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 2 - small spider",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-
-# plot by participant 
-spider_fix_area2_byparticipant <- ggplot(
-  test[test$Label == "Small_Spider", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_line(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.6,
-    na.rm = TRUE
-  ) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 2 - small spider",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-# plot the plot
-spider_fix_area2
-spider_fix_area2_byparticipant
-
-# analysis
-summary(ms2 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=test))
-```
-
-
-### 3 Number_Symbol_right
-```{r}
-# plot trendline and individual points
-spider_fix_area3 <-  ggplot(
-  test[test$Label == "Number_Symbol_right", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 3 - Number symbol right",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-
-# plot by participant 
-spider_fix_area3_byparticipant <- ggplot(
-  test[test$Label == "Number_Symbol_right", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_line(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.6,
-    na.rm = TRUE
-  ) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 3 - Number symbol right",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-# plot the plot
-spider_fix_area3
-spider_fix_area3_byparticipant
-
-# analysis
-summary(ms3 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=test))
-```
-
-
-
-### 4 Spider_Word
-```{r}
-# plot trendline and individual points
-spider_fix_area4 <-  ggplot(
-  test[test$Label == "Spider_Word", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 4 - Spider Word",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-
-# plot by participant 
-spider_fix_area4_byparticipant <- ggplot(
-  test[test$Label == "Spider_Word", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_line(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.6,
-    na.rm = TRUE
-  ) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 4 - Spider Word",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-# plot the plot
-spider_fix_area4
-spider_fix_area4_byparticipant
-
-# analysis
-summary(ms4 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=test))
-```
-
-
-
-
-
-### 5 Big spider upper right
-```{r}
-# plot trendline and individual points
-spider_fix_area5 <-  ggplot(
-  test[test$Label == "Big_Spider_upper_right", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 5 - Big Spider upper right",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-
-# plot by participant 
-spider_fix_area5_byparticipant <- ggplot(
-  test[test$Label == "Big_Spider_upper_right", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_line(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.6,
-    na.rm = TRUE
-  ) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 5 - Big Spider upper right",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-# plot the plot
-spider_fix_area5
-spider_fix_area5_byparticipant
-
-# analysis
-summary(ms5 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=test))
-```
-
-
-
-
-
-
-### 6 Body Signer
-```{r}
-# plot trendline and individual points
-spider_fix_area6 <-  ggplot(
-  test[test$Label == "Body_Signer", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 6 - Body Signer",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-
-# plot by participant 
-spider_fix_area6_byparticipant <- ggplot(
-  test[test$Label == "Body_Signer", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_line(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.6,
-    na.rm = TRUE
-  ) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 6 - Body_Signer",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-# plot the plot
-spider_fix_area6
-spider_fix_area6_byparticipant
-
-# analysis
-summary(ms6 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=test))
-```
-
-
-
-
-
-### 7 Small Spider
-```{r}
-# plot trendline and individual points
-spider_fix_area7 <-  ggplot(
-  test[test$Label == "Small_Spider", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 7 - Small Spider",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-
-# plot by participant 
-spider_fix_area7_byparticipant <- ggplot(
-  test[test$Label == "Small_Spider", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_line(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.6,
-    na.rm = TRUE
-  ) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Spider video\nArea of interest 7 - Small Spider",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-# plot the plot
-spider_fix_area7
-spider_fix_area7_byparticipant
-
-# analysis
-summary(ms7 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=test))
-```
-
-## plot together
-```{r}
-gridExtra::grid.arrange(spider_fix_area1,spider_fix_area2,spider_fix_area3,spider_fix_area4,spider_fix_area5,
-                        spider_fix_area6,spider_fix_area7)
-
-gridExtra::grid.arrange(spider_fix_area1_byparticipant, spider_fix_area2_byparticipant, spider_fix_area3_byparticipant,
-                        spider_fix_area4_byparticipant, spider_fix_area5_byparticipant,spider_fix_area6_byparticipant,
-                        spider_fix_area7_byparticipant)
-```
-
-
-
-
-
-
-## ANIMALS - calculate proportion of time spent in area of interest (SPLIT by TRIAL, by participant)
-## preparation
-```{r}
-# Total fixation duration per session, counting each fixation row once
-session_totals <- data[data$video=="animals.mp4",] %>%
-  group_by(RECORDING_SESSION_LABEL, viewing_repetition) %>%
-  summarise(
-    total_fixation_duration = sum(CURRENT_FIX_DURATION, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-
-
-# Duration per area, then proportion of each session's total duration
-area_duration <- data[data$video=="animals.mp4",] %>%
-  unnest_longer(CURRENT_FIX_INTEREST_AREAS, values_to = "area") %>%
-  filter(!is.na(area)) %>%
-  group_by(RECORDING_SESSION_LABEL,viewing_repetition, area) %>%
-  summarise(
-    area_duration = sum(CURRENT_FIX_DURATION, na.rm = TRUE),
-    .groups = "drop"
-  ) %>%
-  left_join(session_totals, by = c("RECORDING_SESSION_LABEL", "viewing_repetition")) %>%
-  mutate(
-    proportion_of_total = area_duration / total_fixation_duration,
-    percent_of_total = 100 * proportion_of_total
-  )
-
-# merge with dictionary
-test <- merge(area_duration, dictionary[dictionary$Video=="Animals",], by.x = "area", by.y = "Interest_Area_Number", all.x = TRUE)
-
-# merge with demographics
-test <- merge(test, demographics, by.x = "RECORDING_SESSION_LABEL", by.y = "LAVA_Lab_ID", all.x = TRUE)
-```
-
-
-### 1 fixations face
-```{r}
-# plot trendline and individual points
-animals_fix_area1 <-  ggplot(
-  test[test$Label == "Face", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Animals video\nArea of interest 1 - signer's face",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-
-# plot by participant 
-animals_fix_area1_byparticipant <- ggplot(
-  test[test$Label == "Face", ],
-  aes(
-    x = factor(viewing_repetition, levels = c(1, 2, 3)),
-    y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_line(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.6,
-    na.rm = TRUE
-  ) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Animals video\nArea of interest 1 - signer's face",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-# plot the plot
-animals_fix_area1
-animals_fix_area1_byparticipant
-
-# analysis
-summary(ma1 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=test))
-```
-
-
-### 2 fixations animal images area 2-7
-```{r}
-
-animals <- c("Worm", "Bird", "Shark", "Whale", "Bison", "Skunk")
-
-animals_summary <- test %>%
-  dplyr::filter(Label %in% animals) %>%
-  dplyr::group_by(RECORDING_SESSION_LABEL, viewing_repetition, Age_at_session_months_USE) %>%
-  dplyr::summarise(
-    percent_of_total =
-      100 * sum(area_duration, na.rm = TRUE) /
-      dplyr::first(total_fixation_duration),
-    .groups = "drop"
-  )
-
-
-
-# plot trendline and individual points
-animals_fix_area2_7 <-  ggplot(animals_summary, aes(x = factor(viewing_repetition, levels = c(1, 2, 3)), y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Animals video\nArea of interest 2-7 - animal images",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-
-# plot by participant 
-animals_fix_area2_7_byparticipant <- ggplot(animals_summary, aes(x = factor(viewing_repetition, levels = c(1, 2, 3)), y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_line(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.6,
-    na.rm = TRUE
-  ) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Animals video\nArea of interest 2-7 - animal images",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-# plot the plot
-animals_fix_area2_7
-animals_fix_area2_7_byparticipant
-
-# analysis
-summary(ma2 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=animals_summary))
-```
-
-
-### 3 fixations signer body + hands area 8-10
-```{r}
-
-body_areas <- c("Right_Hand", "Left_Hand", "Body")
-
-body_areas_summary <- test %>%
-  dplyr::filter(Label %in% body_areas) %>%
-  dplyr::group_by(RECORDING_SESSION_LABEL, viewing_repetition, Age_at_session_months_USE) %>%
-  dplyr::summarise(
-    percent_of_total =
-      100 * sum(area_duration, na.rm = TRUE) /
-      dplyr::first(total_fixation_duration),
-    .groups = "drop"
-  )
-
-
-
-# plot trendline and individual points
-animals_fix_area8_10 <-  ggplot(body_areas_summary, aes(x = factor(viewing_repetition, levels = c(1, 2, 3)), y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Animals video\nArea of interest 8 - 10 signer body areas",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-
-# plot by participant 
-animals_fix_area8_10_byparticipant <- ggplot(body_areas_summary, aes(x = factor(viewing_repetition, levels = c(1, 2, 3)), y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_line(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.6,
-    na.rm = TRUE
-  ) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Animals video\nArea of interest 8-10 signer body areas",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-# plot the plot
-animals_fix_area8_10
-animals_fix_area8_10_byparticipant
-
-# analysis
-summary(ma3 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=body_areas_summary))
-```
-
-
-### 4 fixations animal words areas 11-19
-```{r}
-
-animal_words <- c("Word_Wbison", "Word_Whale", "Word_Skunk", "Word_Bird", "Word_Worm", "Word_Shark")
-
-animal_words_summary <- test %>%
-  dplyr::filter(Label %in% body_areas) %>%
-  dplyr::group_by(RECORDING_SESSION_LABEL, viewing_repetition, Age_at_session_months_USE) %>%
-  dplyr::summarise(
-    percent_of_total =
-      100 * sum(area_duration, na.rm = TRUE) /
-      dplyr::first(total_fixation_duration),
-    .groups = "drop"
-  )
-
-
-
-# plot trendline and individual points
-animals_fix_area11_19 <-  ggplot(animal_words_summary, aes(x = factor(viewing_repetition, levels = c(1, 2, 3)), y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Animals video\nArea of interest 11 - 19 animal words",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-
-# plot by participant 
-animals_fix_area11_19_byparticipant <- ggplot(animal_words_summary, aes(x = factor(viewing_repetition, levels = c(1, 2, 3)), y = percent_of_total,
-    group = RECORDING_SESSION_LABEL
-  )
-) +
-  geom_line(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.6,
-    na.rm = TRUE
-  ) +
-  geom_point(
-    aes(color = factor(RECORDING_SESSION_LABEL)),
-    alpha = 0.7,
-    size = 3,
-    na.rm = TRUE
-  ) +
-  scale_y_continuous(
-    limits = c(0, 100),
-    breaks = seq(0, 100, by = 20),
-    labels = scales::label_percent(scale = 1)
-  ) +
-  labs(
-    x = "Viewing repetition",
-    y = "Proportion of gaze on area of interest",
-    title = "Animals video\nArea of interest 11 - 19 animal words",
-    color = "Recording session"
-  ) +
-  theme_classic()
-
-
-
-# plot the plot
-animals_fix_area11_19
-animals_fix_area11_19_byparticipant
-
-# analysis
-summary(ma4 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=animal_words_summary))
-```
-
-## plot together
-```{r}
-gridExtra::grid.arrange(animals_fix_area1, animals_fix_area2_7, animals_fix_area8_10, animals_fix_area11_19)
-
-gridExtra::grid.arrange(animals_fix_area1_byparticipant, animals_fix_area2_7_byparticipant, animals_fix_area8_10_byparticipant, animals_fix_area11_19_byparticipant)
-```
-
-
-
-# XXXXXXXX
-
-
-
-
-
-
-
-
-
-
-
-# ANIMALS
-## process animals files
-```{r}
-# read in annotations
-# spider_annotations <- read.delim(file = file.path( "/Users/jennifersander/Documents/Projects/HandsLand/spider_annotations.txt"),
-#                               header = TRUE, sep = "\t",check.names = FALSE)
-
-
-# subset from main file 
-animals <- subset.data.frame(data, data$video=="animals.mp4")
-```
-
-
-## ANIMALS - calculate proportion of time spent in area of interest (across all trials, by participant)
-```{r}
-# calculate across session 
-session_totals <- animals %>%
-group_by(RECORDING_SESSION_LABEL) %>%
-summarise(
-total_fixation_duration = sum(CURRENT_FIX_DURATION, na.rm = TRUE),
-.groups = "drop"
+}
+
+# identify all ROIs
+interest_areas <- data_spider$CURRENT_FIX_INTEREST_AREAS
+
+#assign new ROI labels
+data_spider$collapsed_CURRENT_FIX_INTEREST_AREAS <- lapply(
+  seq_len(nrow(data_spider)),
+  function(i) {
+    value <- if (is.list(interest_areas)) {
+      interest_areas[[i]]
+    } else {
+      interest_areas[i]
+    }
+
+    collapse_spider_areas(value)
+  }
 )
 
-# Duration per area, then proportion of each session's total duration
-area_duration <- animals %>%
-  unnest_longer(CURRENT_FIX_INTEREST_AREAS, values_to = "area") %>%
-  filter(!is.na(area)) %>%
-  group_by(RECORDING_SESSION_LABEL, area) %>%
-  summarise(
-    area_duration = sum(CURRENT_FIX_DURATION, na.rm = TRUE),
-    .groups = "drop"
-  ) %>%
-  left_join(session_totals, by = c("RECORDING_SESSION_LABEL")) %>%
-  mutate(
-    proportion_of_total = area_duration / total_fixation_duration,
-    percent_of_total = 100 * proportion_of_total
-  )
-
-
-# merge with dictionary 
-test <- merge(area_duration, dictionary[dictionary$Video=="Animals",], by.x = "area", by.y = "Interest_Area_Number", all.x = TRUE)
-# merge with demographics
-test <- merge(test, demographics, by.x = "RECORDING_SESSION_LABEL", by.y = "LAVA_Lab_ID", all.x = TRUE)
-
-
-#overall fixation overview 
-animals_fix_duration<- ggplot(test, aes(x = factor(Label), y = percent_of_total)) +
-  geom_violin(fill = "grey85", color = "grey40", na.rm = TRUE) +
-  geom_boxplot(width = 0.15, outlier.shape = NA, na.rm = TRUE) +
-  geom_point(aes(color = factor(RECORDING_SESSION_LABEL)), position = position_jitter(width = 0.12, height = 0), 
-             alpha = 0.7, size = 1.8, na.rm = TRUE) +
-  labs(x = "Label", y = "CURRENT_FIX_DURATION", color = "Recording session") +
-  theme_classic()
-
-
-animals_fix_face<- ggplot(test[test$Label=="Face",], aes(x = Age_at_session_months_USE, y = percent_of_total)) +
-  geom_point(aes(color = factor(RECORDING_SESSION_LABEL)), position = position_jitter(width = 0.12, height = 0),
-             alpha = 0.7, size = 3, na.rm = TRUE) +
-  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  labs(x = "Label", y = "CURRENT_FIX_DURATION", color = "Recording session") +
-  theme_classic()
-
-
-# plot the plots
-animals_fix_duration
-kk
-
-
-# analysis
-summary(m0 <- lmer(percent_of_total ~ Age_at_session_months_USE + (1|RECORDING_SESSION_LABEL), data=test))
-```
-
-## ANIMALS - calculate proportion of time spent in area of interest (SPLIT by TRIAL, by participant)
-```{r}
-
-# Total fixation duration per session, counting each fixation row once
-session_totals <- animals %>%
-  group_by(RECORDING_SESSION_LABEL, viewing_repetition) %>%
-  summarise(
-    total_fixation_duration = sum(CURRENT_FIX_DURATION, na.rm = TRUE),
-    .groups = "drop"
-  )
-
-
 
 # Duration per area, then proportion of each session's total duration
-area_duration <- animals %>%
-  unnest_longer(CURRENT_FIX_INTEREST_AREAS, values_to = "area") %>%
+area_duration <- data_spider %>%
+  unnest_longer(collapsed_CURRENT_FIX_INTEREST_AREAS, values_to = "area") %>%
   filter(!is.na(area)) %>%
   group_by(RECORDING_SESSION_LABEL,viewing_repetition, area) %>%
   summarise(
@@ -1405,29 +368,2061 @@ area_duration <- animals %>%
     percent_of_total = 100 * proportion_of_total
   )
 
-# merge with dictionary
-test <- merge(area_duration, dictionary[dictionary$Video=="Animals",], by.x = "area", by.y = "Interest_Area_Number", all.x = TRUE)
-
 # merge with demographics
-test <- merge(test, demographics, by.x = "RECORDING_SESSION_LABEL", by.y = "LAVA_Lab_ID", all.x = TRUE)
+test <- merge(area_duration, demographics, by.x = "RECORDING_SESSION_LABEL", by.y = "LAVA_Lab_ID", all.x = TRUE)
+```
 
 
-
-animals_fix_face<- ggplot(test[test$Label=="Face",], aes(x = viewing_repetition, y = percent_of_total)) +
-  geom_point(aes(color = factor(RECORDING_SESSION_LABEL)), position = position_jitter(width = 0.12, height = 0),
-             alpha = 0.7, size = 3, na.rm = TRUE) +
+### 1 Fixations on ROI Signer
+```{r}
+# plot trendline and individual points
+spider_fix_area_Signer <-  ggplot(
+  test[test$area == "Signer", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
   geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
-  labs(x = "Trial", y = "CURRENT_FIX_DURATION", color = "Recording session") +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "Spider video\nArea of interest Signer (area 1 + 6)",
+    color = "Recording session"
+  ) +
   theme_classic()
 
-# plot the plot
-animals_fix_face
 
+
+
+# plot by participant 
+spider_fix_area_Signer_byparticipant <- ggplot(
+  test[test$area == "Signer", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_line(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.6,
+    na.rm = TRUE
+  ) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "Spider video\nArea of interest Signer (area 1 + 6)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+# plot the plot
+spider_fix_area_Signer
+spider_fix_area_Signer_byparticipant
 
 # analysis
-summary(m0 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=test))
+summary(ms1 <- lmer(percent_of_total ~  Age_at_session_months_USE*viewing_repetition +(1|RECORDING_SESSION_LABEL), data=test[test$area=="Signer",]))
+```
+## 1b Fixations on ROI Signer by Age
+```{r}
+# plot trendline and individual points
+spider_fix_area_Signer_age <-  ggplot(
+  test[test$area == "Signer", ],
+  aes(
+    x = Age_at_session_months_USE,
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Child age in months",
+    y = "Proportion of gaze on area of interest",
+    title = "Spider video\nArea of interest Signer (area 1 + 6)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+# plot the plot 
+spider_fix_area_Signer_age
+
+# analysis
+summary(ms1b <- lmer(percent_of_total ~  Age_at_session_months_USE + (1|RECORDING_SESSION_LABEL), data=test[test$area=="Signer",]))
 
 ```
+
+
+
+
+
+### 2 Fixations on ROI Word
+```{r}
+# plot trendline and individual points
+spider_fix_area_Word <-  ggplot(
+  test[test$area == "Word", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "Spider video\nArea of interest Word (area 2 + 4)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+
+# plot by participant 
+spider_fix_area_Word_byparticipant <- ggplot(
+  test[test$area == "Word", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_line(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.6,
+    na.rm = TRUE
+  ) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "Spider video\nArea of interest Word (area 2 + 4)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+# plot the plot
+spider_fix_area_Word
+spider_fix_area_Word_byparticipant
+
+# analysis
+summary(ms2 <- lmer(percent_of_total ~  Age_at_session_months_USE*viewing_repetition + (1|RECORDING_SESSION_LABEL), data=test[test$area=="Word",]))
+```
+
+## 2b Fixations on ROI Word by Age
+```{r}
+# plot trendline and individual points
+spider_fix_area_Word_age <-  ggplot(
+  test[test$area == "Word", ],
+  aes(
+    x = Age_at_session_months_USE,
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Child age in months",
+    y = "Proportion of gaze on area of interest",
+    title = "Spider video\nArea of interest Word (area 2 + 4)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+# plot the plot 
+spider_fix_area_Word_age
+
+# analysis
+summary(ms2b <- lmer(percent_of_total ~  Age_at_session_months_USE + (1|RECORDING_SESSION_LABEL), data=test[test$area=="Word",]))
+
+```
+
+
+### 3 Fixations on ROI Number_Symbol
+```{r}
+# plot trendline and individual points
+spider_fix_area_Number_Symbol <-  ggplot(
+  test[test$area == "Number_Symbol", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "Spider video\nArea of interest Number symbol (area 3)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+
+# plot by participant 
+spider_fix_area_Number_Symbol_byparticipant <- ggplot(
+  test[test$area == "Number_Symbol", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_line(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.6,
+    na.rm = TRUE
+  ) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "Spider video\nArea of interest Number symbol (area 3)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+# plot the plot
+spider_fix_area_Number_Symbol
+spider_fix_area_Number_Symbol_byparticipant
+
+# analysis
+summary(ms3 <- lmer(percent_of_total ~  Age_at_session_months_USE*viewing_repetition + (1|RECORDING_SESSION_LABEL), data=test[test$area=="Number_Symbol",]))
+```
+## 3b Fixations on ROI Number_Symbol by Age
+```{r}
+# plot trendline and individual points
+spider_fix_area_Number_Symbol_age <-  ggplot(
+  test[test$area == "Number_Symbol", ],
+  aes(
+    x = Age_at_session_months_USE,
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Child age in months",
+    y = "Proportion of gaze on area of interest",
+    title = "Spider video\nArea of interest Number symbol (area 3)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+# plot the plot 
+spider_fix_area_Number_Symbol_age
+
+# analysis
+summary(ms3b <- lmer(percent_of_total ~  Age_at_session_months_USE + (1|RECORDING_SESSION_LABEL), data=test[test$area=="Number_Symbol",]))
+
+```
+
+### 4 Fixations on ROI Spider
+```{r}
+# plot trendline and individual points
+spider_fix_area_Spider <-  ggplot(
+  test[test$area == "Spider", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "Spider video\nArea of interest Spider (area 5 + 7)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+
+
+# plot by participant 
+spider_fix_area_Spider_byparticipant <- ggplot(
+  test[test$area == "Spider", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_line(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.6,
+    na.rm = TRUE
+  ) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "Spider video\nArea of interest Spider (area 5 + 7)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+# plot the plot
+spider_fix_area_Spider
+spider_fix_area_Spider_byparticipant
+
+# analysis
+summary(ms4 <- lmer(percent_of_total ~  Age_at_session_months_USE*viewing_repetition+ (1|RECORDING_SESSION_LABEL), data=test[test$area=="Spider",]))
+```
+## 4b Fixations on ROI Spider by Age
+```{r}
+# plot trendline and individual points
+spider_fix_area_Spider_age <-  ggplot(
+  test[test$area == "Spider", ],
+  aes(
+    x = Age_at_session_months_USE,
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Child age in months",
+    y = "Proportion of gaze on area of interest",
+    title = "Spider video\nArea of interest Spider (area 5 + 7)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+# plot the plot 
+spider_fix_area_Spider_age
+
+# analysis
+summary(ms4b <- lmer(percent_of_total ~  Age_at_session_months_USE + (1|RECORDING_SESSION_LABEL), data=test[test$area=="Spider",]))
+
+```
+
+## plot together
+```{r}
+gridExtra::grid.arrange(spider_fix_area_Signer, spider_fix_area_Word, spider_fix_area_Number_Symbol, spider_fix_area_Spider)
+
+gridExtra::grid.arrange(spider_fix_area_Signer_byparticipant, spider_fix_area_Word_byparticipant, spider_fix_area_Number_Symbol_byparticipant, spider_fix_area_Spider_byparticipant)
+
+gridExtra::grid.arrange(spider_fix_area_Signer_age, spider_fix_area_Word_age, spider_fix_area_Number_Symbol_age, spider_fix_area_Spider_age)
+```
+
+
+# TIME BASED ANALYSIS
+##  Timeline plots - SPIDER gaze distribution around onset "Spider"
+```{r}
+# subset which event we care about
+behaviour_of_interest_dataframe <- subset(video_annotations, video_annotations$video=="spider.mp4" & video_annotations$tier=="Spider")
+
+
+# define temporal boundaries of interest window 
+timewindow_of_interest_onset_ms <- 1000 # ms of how much time BEFORE onset of event we want to include in investigation, 
+                                        #positive number because we deduct it
+timewindow_of_interest_offset_ms <- 3000 # ms of time we want to include after onset of event
+
+
+
+# make sure this dataframe does not exist from a previous analysis 
+remove(timewindow_dataframe_all)
+
+# loop through all events and timelock them to the behaviour of interest
+# identify all present behaviours and fill in behaviour_of_interest_dataframe
+for(i in 1:nrow(behaviour_of_interest_dataframe)){
+  # subset current event
+  current_behaviour_of_interest <- behaviour_of_interest_dataframe[i,]
+  
+  # subset all events overlapping with this event 
+  timewindow_dataframe <- subset.data.frame(data_spider, data_spider$video==unique(current_behaviour_of_interest$video) &
+                                              data_spider$CURRENT_FIX_START < current_behaviour_of_interest$onset_ms+timewindow_of_interest_offset_ms & 
+                                              data_spider$CURRENT_FIX_END > current_behaviour_of_interest$onset_ms-timewindow_of_interest_onset_ms)
+  # set onset of behaviour event of interest as 0 
+  timewindow_dataframe$CURRENT_FIX_START <- timewindow_dataframe$CURRENT_FIX_START-unique(current_behaviour_of_interest$onset_ms)
+  timewindow_dataframe$CURRENT_FIX_END <- timewindow_dataframe$CURRENT_FIX_END-unique(current_behaviour_of_interest$onset_ms)
+  # if earlier onset, cut off and replace by onset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_START <- pmax(timewindow_dataframe$CURRENT_FIX_START,-timewindow_of_interest_onset_ms)
+  # if later offset, cut off and replace with offset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_END <- pmin(timewindow_dataframe$CURRENT_FIX_END, timewindow_of_interest_offset_ms)
+  
+  # delete duration, times not true anymore!
+  timewindow_dataframe$duration_ms <- NULL 
+
+  # add information about event of interest
+  timewindow_dataframe <- merge(current_behaviour_of_interest, timewindow_dataframe, all.y = TRUE)
+
+                 # create timewindow_dataframe_all file with all information 
+    if (exists("timewindow_dataframe_all")) {
+          timewindow_dataframe_all <- rbind(timewindow_dataframe_all, timewindow_dataframe)
+          } else {
+            timewindow_dataframe_all <- timewindow_dataframe
+          }
+
+  }
+
+
+
+# create a frame-based time sensitive dataframe for the pre- and post-event dataset
+timebin_df <- data.frame(timebin_ms = seq(from = -timewindow_of_interest_onset_ms, to = timewindow_of_interest_offset_ms, by = 77)) # by 77ms
+
+# add time bin information to the current dataframe
+binned_events <- timewindow_dataframe_all %>% crossing(timebin_df) %>% filter(CURRENT_FIX_START <= timebin_ms & CURRENT_FIX_END >= timebin_ms)
+
+
+# remove helper dataframes
+remove(timebin_df)
+
+# create overview of behaviour distribution across our variables of interest 
+library(dplyr)
+library(tidyr)
+
+all_timebins <- sort(unique(binned_events$timebin_ms))
+all_areas <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  distinct(area) %>%
+  pull(area)
+
+# Count original rows once for the denominator
+event_totals <- binned_events %>%
+  count(
+    timebin_ms,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "n_events"
+  )
+
+# Count each area; a row with multiple areas contributes to each area
+counts_combined <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  count(
+    timebin_ms,
+    area,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "count"
+  ) %>%
+  complete(
+    nesting(RECORDING_SESSION_LABEL, viewing_repetition),
+    timebin_ms = all_timebins,
+    area = all_areas,
+    fill = list(count = 0L)
+  ) %>%
+  left_join(
+    event_totals,
+    by = c("timebin_ms", "RECORDING_SESSION_LABEL", "viewing_repetition")
+  ) %>%
+  mutate(
+    n_events = coalesce(n_events, 0L),
+    prop = if_else(n_events == 0, 0, count / n_events)
+  )
+
+# Create Plot 
+timeline_plot_onsetspider <- ggplot(counts_combined,aes(x = timebin_ms, y = prop, color = area, group = area)) +
+  geom_smooth(linewidth = 1.2, method = "loess", span = 0.1) +
+  labs(
+    x = "ms before naming event", # TO DO 
+    y = "Proportion of gaze to different gaze locations when spider comes on screen", 
+    title = paste("Distribution of gaze"),
+    color = paste("legend")
+  ) +
+  coord_cartesian(xlim = c(-timewindow_of_interest_onset_ms, timewindow_of_interest_offset_ms), ylim = c(0, 1), clip = "off") +
+  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.5) +
+  theme_minimal()
+
+# plot the plot
+timeline_plot_onsetspider
+
+```
+
+
+## Timeline plots - SPIDER gaze distribution around onset "Signing"
+```{r}
+# subset which event we care about
+behaviour_of_interest_dataframe <- subset(video_annotations, video_annotations$video=="spider.mp4" & video_annotations$tier=="default")
+
+
+# define temporal boundaries of interest window 
+timewindow_of_interest_onset_ms <- 1000 # ms of how much time BEFORE onset of event we want to include in investigation, 
+                                        #positive number because we deduct it
+timewindow_of_interest_offset_ms <- 3000 # ms of time we want to include after onset of event
+
+
+
+# make sure this dataframe does not exist from a previous analysis 
+remove(timewindow_dataframe_all)
+
+# loop through all events and timelock them to the behaviour of interest
+# identify all present behaviours and fill in behaviour_of_interest_dataframe
+for(i in 1:nrow(behaviour_of_interest_dataframe)){
+  # subset current event
+  current_behaviour_of_interest <- behaviour_of_interest_dataframe[i,]
+  
+  # subset all events overlapping with this event 
+  timewindow_dataframe <- subset.data.frame(data_spider, data_spider$video==unique(current_behaviour_of_interest$video) &
+                                              data_spider$CURRENT_FIX_START < current_behaviour_of_interest$onset_ms+timewindow_of_interest_offset_ms & 
+                                              data_spider$CURRENT_FIX_END > current_behaviour_of_interest$onset_ms-timewindow_of_interest_onset_ms)
+  # set onset of behaviour event of interest as 0 
+  timewindow_dataframe$CURRENT_FIX_START <- timewindow_dataframe$CURRENT_FIX_START-unique(current_behaviour_of_interest$onset_ms)
+  timewindow_dataframe$CURRENT_FIX_END <- timewindow_dataframe$CURRENT_FIX_END-unique(current_behaviour_of_interest$onset_ms)
+  # if earlier onset, cut off and replace by onset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_START <- pmax(timewindow_dataframe$CURRENT_FIX_START,-timewindow_of_interest_onset_ms)
+  # if later offset, cut off and replace with offset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_END <- pmin(timewindow_dataframe$CURRENT_FIX_END, timewindow_of_interest_offset_ms)
+  
+  # delete duration, times not true anymore!
+  timewindow_dataframe$duration_ms <- NULL 
+
+  # add information about event of interest
+  timewindow_dataframe <- merge(current_behaviour_of_interest, timewindow_dataframe, all.y = TRUE)
+
+                 # create timewindow_dataframe_all file with all information 
+    if (exists("timewindow_dataframe_all")) {
+          timewindow_dataframe_all <- rbind(timewindow_dataframe_all, timewindow_dataframe)
+          } else {
+            timewindow_dataframe_all <- timewindow_dataframe
+          }
+
+  }
+
+
+
+# create a frame-based time sensitive dataframe for the pre- and post-event dataset
+timebin_df <- data.frame(timebin_ms = seq(from = -timewindow_of_interest_onset_ms, to = timewindow_of_interest_offset_ms, by = 77)) # by 77ms
+
+# add time bin information to the current dataframe
+binned_events <- timewindow_dataframe_all %>% crossing(timebin_df) %>% filter(CURRENT_FIX_START <= timebin_ms & CURRENT_FIX_END >= timebin_ms)
+
+
+# remove helper dataframes
+remove(timebin_df)
+
+# create overview of behaviour distribution across our variables of interest 
+library(dplyr)
+library(tidyr)
+
+all_timebins <- sort(unique(binned_events$timebin_ms))
+all_areas <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  distinct(area) %>%
+  pull(area)
+
+# Count original rows once for the denominator
+event_totals <- binned_events %>%
+  count(
+    timebin_ms,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "n_events"
+  )
+
+# Count each area; a row with multiple areas contributes to each area
+counts_combined <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  count(
+    timebin_ms,
+    area,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "count"
+  ) %>%
+  complete(
+    nesting(RECORDING_SESSION_LABEL, viewing_repetition),
+    timebin_ms = all_timebins,
+    area = all_areas,
+    fill = list(count = 0L)
+  ) %>%
+  left_join(
+    event_totals,
+    by = c("timebin_ms", "RECORDING_SESSION_LABEL", "viewing_repetition")
+  ) %>%
+  mutate(
+    n_events = coalesce(n_events, 0L),
+    prop = if_else(n_events == 0, 0, count / n_events)
+  )
+
+# Create Plot 
+timeline_plot_onsetsign <- ggplot(counts_combined,aes(x = timebin_ms, y = prop, color = area, group = area)) +
+  geom_smooth(linewidth = 1.2, method = "loess", span = 0.1) +
+  labs(
+    x = "ms before naming event", # TO DO 
+    y = "Proportion of gaze distribution when signer starts signing", 
+    title = paste("Distribution of gaze"),
+    color = paste("legend")
+  ) +
+  coord_cartesian(xlim = c(-timewindow_of_interest_onset_ms, timewindow_of_interest_offset_ms), ylim = c(0, 1), clip = "off") +
+  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.5) +
+  theme_minimal()
+
+# plot the plot
+timeline_plot_onsetsign
+
+```
+
+## Timeline plots - SPIDER gaze distribution around onset "Text"
+```{r}
+# subset which event we care about
+behaviour_of_interest_dataframe <- subset(video_annotations, video_annotations$video=="spider.mp4" & video_annotations$tier=="Text")
+
+
+# define temporal boundaries of interest window 
+timewindow_of_interest_onset_ms <- 1000 # ms of how much time BEFORE onset of event we want to include in investigation, 
+                                        #positive number because we deduct it
+timewindow_of_interest_offset_ms <- 3000 # ms of time we want to include after onset of event
+
+
+
+# make sure this dataframe does not exist from a previous analysis 
+remove(timewindow_dataframe_all)
+
+# loop through all events and timelock them to the behaviour of interest
+# identify all present behaviours and fill in behaviour_of_interest_dataframe
+for(i in 1:nrow(behaviour_of_interest_dataframe)){
+  # subset current event
+  current_behaviour_of_interest <- behaviour_of_interest_dataframe[i,]
+  
+  # subset all events overlapping with this event 
+  timewindow_dataframe <- subset.data.frame(data_spider, data_spider$video==unique(current_behaviour_of_interest$video) &
+                                              data_spider$CURRENT_FIX_START < current_behaviour_of_interest$onset_ms+timewindow_of_interest_offset_ms & 
+                                              data_spider$CURRENT_FIX_END > current_behaviour_of_interest$onset_ms-timewindow_of_interest_onset_ms)
+  # set onset of behaviour event of interest as 0 
+  timewindow_dataframe$CURRENT_FIX_START <- timewindow_dataframe$CURRENT_FIX_START-unique(current_behaviour_of_interest$onset_ms)
+  timewindow_dataframe$CURRENT_FIX_END <- timewindow_dataframe$CURRENT_FIX_END-unique(current_behaviour_of_interest$onset_ms)
+  # if earlier onset, cut off and replace by onset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_START <- pmax(timewindow_dataframe$CURRENT_FIX_START,-timewindow_of_interest_onset_ms)
+  # if later offset, cut off and replace with offset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_END <- pmin(timewindow_dataframe$CURRENT_FIX_END, timewindow_of_interest_offset_ms)
+  
+  # delete duration, times not true anymore!
+  timewindow_dataframe$duration_ms <- NULL 
+
+  # add information about event of interest
+  timewindow_dataframe <- merge(current_behaviour_of_interest, timewindow_dataframe, all.y = TRUE)
+
+                 # create timewindow_dataframe_all file with all information 
+    if (exists("timewindow_dataframe_all")) {
+          timewindow_dataframe_all <- rbind(timewindow_dataframe_all, timewindow_dataframe)
+          } else {
+            timewindow_dataframe_all <- timewindow_dataframe
+          }
+
+  }
+
+
+
+# create a frame-based time sensitive dataframe for the pre- and post-event dataset
+timebin_df <- data.frame(timebin_ms = seq(from = -timewindow_of_interest_onset_ms, to = timewindow_of_interest_offset_ms, by = 77)) # by 77ms
+
+# add time bin information to the current dataframe
+binned_events <- timewindow_dataframe_all %>% crossing(timebin_df) %>% filter(CURRENT_FIX_START <= timebin_ms & CURRENT_FIX_END >= timebin_ms)
+
+
+# remove helper dataframes
+remove(timebin_df)
+
+# create overview of behaviour distribution across our variables of interest 
+library(dplyr)
+library(tidyr)
+
+all_timebins <- sort(unique(binned_events$timebin_ms))
+all_areas <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  distinct(area) %>%
+  pull(area)
+
+# Count original rows once for the denominator
+event_totals <- binned_events %>%
+  count(
+    timebin_ms,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "n_events"
+  )
+
+# Count each area; a row with multiple areas contributes to each area
+counts_combined <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  count(
+    timebin_ms,
+    area,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "count"
+  ) %>%
+  complete(
+    nesting(RECORDING_SESSION_LABEL, viewing_repetition),
+    timebin_ms = all_timebins,
+    area = all_areas,
+    fill = list(count = 0L)
+  ) %>%
+  left_join(
+    event_totals,
+    by = c("timebin_ms", "RECORDING_SESSION_LABEL", "viewing_repetition")
+  ) %>%
+  mutate(
+    n_events = coalesce(n_events, 0L),
+    prop = if_else(n_events == 0, 0, count / n_events)
+  )
+
+# Create Plot 
+timeline_plot_onsettext <- ggplot(counts_combined,aes(x = timebin_ms, y = prop, color = area, group = area)) +
+  geom_smooth(linewidth = 1.2, method = "loess", span = 0.1) +
+  labs(
+    x = "ms before naming event", # TO DO 
+    y = "Proportion of gaze distribution when text appears", 
+    title = paste("Distribution of gaze"),
+    color = paste("legend")
+  ) +
+  coord_cartesian(xlim = c(-timewindow_of_interest_onset_ms, timewindow_of_interest_offset_ms), ylim = c(0, 1), clip = "off") +
+  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.5) +
+  theme_minimal()
+
+# plot the plot
+timeline_plot_onsettext
+
+```
+
+
+
+## Timeline plots - SPIDER gaze distribution around onset "Number"
+```{r}
+# subset which event we care about
+behaviour_of_interest_dataframe <- subset(video_annotations, video_annotations$video=="spider.mp4" & video_annotations$tier=="Number")
+
+
+# define temporal boundaries of interest window 
+timewindow_of_interest_onset_ms <- 1000 # ms of how much time BEFORE onset of event we want to include in investigation, 
+                                        #positive number because we deduct it
+timewindow_of_interest_offset_ms <- 3000 # ms of time we want to include after onset of event
+
+
+
+# make sure this dataframe does not exist from a previous analysis 
+remove(timewindow_dataframe_all)
+
+# loop through all events and timelock them to the behaviour of interest
+# identify all present behaviours and fill in behaviour_of_interest_dataframe
+for(i in 1:nrow(behaviour_of_interest_dataframe)){
+  # subset current event
+  current_behaviour_of_interest <- behaviour_of_interest_dataframe[i,]
+  
+  # subset all events overlapping with this event 
+  timewindow_dataframe <- subset.data.frame(data_spider, data_spider$video==unique(current_behaviour_of_interest$video) &
+                                              data_spider$CURRENT_FIX_START < current_behaviour_of_interest$onset_ms+timewindow_of_interest_offset_ms & 
+                                              data_spider$CURRENT_FIX_END > current_behaviour_of_interest$onset_ms-timewindow_of_interest_onset_ms)
+  # set onset of behaviour event of interest as 0 
+  timewindow_dataframe$CURRENT_FIX_START <- timewindow_dataframe$CURRENT_FIX_START-unique(current_behaviour_of_interest$onset_ms)
+  timewindow_dataframe$CURRENT_FIX_END <- timewindow_dataframe$CURRENT_FIX_END-unique(current_behaviour_of_interest$onset_ms)
+  # if earlier onset, cut off and replace by onset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_START <- pmax(timewindow_dataframe$CURRENT_FIX_START,-timewindow_of_interest_onset_ms)
+  # if later offset, cut off and replace with offset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_END <- pmin(timewindow_dataframe$CURRENT_FIX_END, timewindow_of_interest_offset_ms)
+  
+  # delete duration, times not true anymore!
+  timewindow_dataframe$duration_ms <- NULL 
+
+  # add information about event of interest
+  timewindow_dataframe <- merge(current_behaviour_of_interest, timewindow_dataframe, all.y = TRUE)
+
+                 # create timewindow_dataframe_all file with all information 
+    if (exists("timewindow_dataframe_all")) {
+          timewindow_dataframe_all <- rbind(timewindow_dataframe_all, timewindow_dataframe)
+          } else {
+            timewindow_dataframe_all <- timewindow_dataframe
+          }
+
+  }
+
+
+
+# create a frame-based time sensitive dataframe for the pre- and post-event dataset
+timebin_df <- data.frame(timebin_ms = seq(from = -timewindow_of_interest_onset_ms, to = timewindow_of_interest_offset_ms, by = 77)) # by 77ms
+
+# add time bin information to the current dataframe
+binned_events <- timewindow_dataframe_all %>% crossing(timebin_df) %>% filter(CURRENT_FIX_START <= timebin_ms & CURRENT_FIX_END >= timebin_ms)
+
+
+# remove helper dataframes
+remove(timebin_df)
+
+# create overview of behaviour distribution across our variables of interest 
+library(dplyr)
+library(tidyr)
+
+all_timebins <- sort(unique(binned_events$timebin_ms))
+all_areas <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  distinct(area) %>%
+  pull(area)
+
+# Count original rows once for the denominator
+event_totals <- binned_events %>%
+  count(
+    timebin_ms,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "n_events"
+  )
+
+# Count each area; a row with multiple areas contributes to each area
+counts_combined <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  count(
+    timebin_ms,
+    area,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "count"
+  ) %>%
+  complete(
+    nesting(RECORDING_SESSION_LABEL, viewing_repetition),
+    timebin_ms = all_timebins,
+    area = all_areas,
+    fill = list(count = 0L)
+  ) %>%
+  left_join(
+    event_totals,
+    by = c("timebin_ms", "RECORDING_SESSION_LABEL", "viewing_repetition")
+  ) %>%
+  mutate(
+    n_events = coalesce(n_events, 0L),
+    prop = if_else(n_events == 0, 0, count / n_events)
+  )
+
+# Create Plot 
+timeline_plot_onsetNumber <- ggplot(counts_combined,aes(x = timebin_ms, y = prop, color = area, group = area)) +
+  geom_smooth(linewidth = 1.2, method = "loess", span = 0.1) +
+  labs(
+    x = "ms before naming event", # TO DO 
+    y = "Proportion of gaze distribution when Numer appears", 
+    title = paste("Distribution of gaze"),
+    color = paste("legend")
+  ) +
+  coord_cartesian(xlim = c(-timewindow_of_interest_onset_ms, timewindow_of_interest_offset_ms), ylim = c(0, 1), clip = "off") +
+  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.5) +
+  theme_minimal()
+
+# plot the plot
+timeline_plot_onsetNumber
+
+```
+
+
+
+## Timeline plots - SPIDER gaze distribution around onset "Signer_eyegaze"
+```{r}
+# subset which event we care about
+behaviour_of_interest_dataframe <- subset(video_annotations, video_annotations$video=="spider.mp4" & video_annotations$tier=="Signer_eyegaze")
+
+
+# define temporal boundaries of interest window 
+timewindow_of_interest_onset_ms <- 1000 # ms of how much time BEFORE onset of event we want to include in investigation, 
+                                        #positive number because we deduct it
+timewindow_of_interest_offset_ms <- 3000 # ms of time we want to include after onset of event
+
+
+
+# make sure this dataframe does not exist from a previous analysis 
+remove(timewindow_dataframe_all)
+
+# loop through all events and timelock them to the behaviour of interest
+# identify all present behaviours and fill in behaviour_of_interest_dataframe
+for(i in 1:nrow(behaviour_of_interest_dataframe)){
+  # subset current event
+  current_behaviour_of_interest <- behaviour_of_interest_dataframe[i,]
+  
+  # subset all events overlapping with this event 
+  timewindow_dataframe <- subset.data.frame(data_spider, data_spider$video==unique(current_behaviour_of_interest$video) &
+                                              data_spider$CURRENT_FIX_START < current_behaviour_of_interest$onset_ms+timewindow_of_interest_offset_ms & 
+                                              data_spider$CURRENT_FIX_END > current_behaviour_of_interest$onset_ms-timewindow_of_interest_onset_ms)
+  # set onset of behaviour event of interest as 0 
+  timewindow_dataframe$CURRENT_FIX_START <- timewindow_dataframe$CURRENT_FIX_START-unique(current_behaviour_of_interest$onset_ms)
+  timewindow_dataframe$CURRENT_FIX_END <- timewindow_dataframe$CURRENT_FIX_END-unique(current_behaviour_of_interest$onset_ms)
+  # if earlier onset, cut off and replace by onset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_START <- pmax(timewindow_dataframe$CURRENT_FIX_START,-timewindow_of_interest_onset_ms)
+  # if later offset, cut off and replace with offset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_END <- pmin(timewindow_dataframe$CURRENT_FIX_END, timewindow_of_interest_offset_ms)
+  
+  # delete duration, times not true anymore!
+  timewindow_dataframe$duration_ms <- NULL 
+
+  # add information about event of interest
+  timewindow_dataframe <- merge(current_behaviour_of_interest, timewindow_dataframe, all.y = TRUE)
+
+                 # create timewindow_dataframe_all file with all information 
+    if (exists("timewindow_dataframe_all")) {
+          timewindow_dataframe_all <- rbind(timewindow_dataframe_all, timewindow_dataframe)
+          } else {
+            timewindow_dataframe_all <- timewindow_dataframe
+          }
+
+  }
+
+
+
+# create a frame-based time sensitive dataframe for the pre- and post-event dataset
+timebin_df <- data.frame(timebin_ms = seq(from = -timewindow_of_interest_onset_ms, to = timewindow_of_interest_offset_ms, by = 77)) # by 77ms
+
+# add time bin information to the current dataframe
+binned_events <- timewindow_dataframe_all %>% crossing(timebin_df) %>% filter(CURRENT_FIX_START <= timebin_ms & CURRENT_FIX_END >= timebin_ms)
+
+
+# remove helper dataframes
+remove(timebin_df)
+
+# create overview of behaviour distribution across our variables of interest 
+library(dplyr)
+library(tidyr)
+
+all_timebins <- sort(unique(binned_events$timebin_ms))
+all_areas <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  distinct(area) %>%
+  pull(area)
+
+# Count original rows once for the denominator
+event_totals <- binned_events %>%
+  count(
+    timebin_ms,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "n_events"
+  )
+
+# Count each area; a row with multiple areas contributes to each area
+counts_combined <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  count(
+    timebin_ms,
+    area,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "count"
+  ) %>%
+  complete(
+    nesting(RECORDING_SESSION_LABEL, viewing_repetition),
+    timebin_ms = all_timebins,
+    area = all_areas,
+    fill = list(count = 0L)
+  ) %>%
+  left_join(
+    event_totals,
+    by = c("timebin_ms", "RECORDING_SESSION_LABEL", "viewing_repetition")
+  ) %>%
+  mutate(
+    n_events = coalesce(n_events, 0L),
+    prop = if_else(n_events == 0, 0, count / n_events)
+  )
+
+# Create Plot 
+timeline_plot_gazefollowing <- ggplot(counts_combined,aes(x = timebin_ms, y = prop, color = area, group = area)) +
+  geom_smooth(linewidth = 1.2, method = "loess", span = 0.1) +
+  labs(
+    x = "ms before naming event", # TO DO 
+    y = "Proportion of gaze distribution when Signer gazes at spider", 
+    title = paste("Distribution of gaze"),
+    color = paste("legend")
+  ) +
+  coord_cartesian(xlim = c(-timewindow_of_interest_onset_ms, timewindow_of_interest_offset_ms), ylim = c(0, 1), clip = "off") +
+  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.5) +
+  theme_minimal()
+
+# plot the plot
+timeline_plot_gazefollowing
+
+```
+# plot together
+```{r}
+
+gridExtra::grid.arrange(timeline_plot_onsetspider, timeline_plot_onsetsign, timeline_plot_onsettext, timeline_plot_onsetNumber)
+```
+
+
+
+
+
+
+
+# ANIMALS - calculate proportion of time spent in area of interest (SPLIT by TRIAL, by participant)
+
+## preparation
+```{r}
+# subset dataframe to animals data only
+data_animals <- data[data$video=="animals.mp4",]
+
+# Total fixation duration per session, counting each fixation row once
+session_totals <- data_animals %>%
+  group_by(RECORDING_SESSION_LABEL, viewing_repetition) %>%
+  summarise(
+    total_fixation_duration = sum(CURRENT_FIX_DURATION, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+# collaps regions of interest 
+# region 1, 8, 9, 10 -> "Signer"
+# region 2 to 9 -> "Animal_Image"
+# region 11:19 -> "Words"
+
+# define function parse areas
+parse_areas <- function(x) {
+  if (is.null(x) || length(x) == 0 || all(is.na(x))) {
+    return(numeric(0))
+  }
+  text <- paste(as.character(x), collapse = " ")
+  if (grepl("character\\s*\\(\\s*0\\s*\\)", text)) {
+    return(numeric(0))
+  }
+  numbers <- regmatches(text, gregexpr("[0-9]+", text))[[1]]
+  if (length(numbers) == 0) numeric(0) else unique(as.numeric(numbers))
+}
+
+# define function collapse areas
+collapse_animals_areas <- function(x) {
+  areas <- parse_areas(x)
+  # This order determines the order in the output vector
+  c(
+    if (any(areas %in% c(1, 8, 9, 10))) "Signer",
+    if (any(areas %in% c(2:7))) "Animal_Image",
+    if (any(areas %in% c(11:19))) "Words"
+  )
+}
+
+# identify all ROIs
+interest_areas <- data_animals$CURRENT_FIX_INTEREST_AREAS
+
+#assign new ROI labels
+data_animals$collapsed_CURRENT_FIX_INTEREST_AREAS <- lapply(
+  seq_len(nrow(data_animals)),
+  function(i) {
+    value <- if (is.list(interest_areas)) {
+      interest_areas[[i]]
+    } else {
+      interest_areas[i]
+    }
+
+    collapse_animals_areas(value)
+  }
+)
+
+
+# Duration per area, then proportion of each session's total duration
+area_duration <- data_animals %>%
+  unnest_longer(collapsed_CURRENT_FIX_INTEREST_AREAS, values_to = "area") %>%
+  filter(!is.na(area)) %>%
+  group_by(RECORDING_SESSION_LABEL,viewing_repetition, area) %>%
+  summarise(
+    area_duration = sum(CURRENT_FIX_DURATION, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  left_join(session_totals, by = c("RECORDING_SESSION_LABEL", "viewing_repetition")) %>%
+  mutate(
+    proportion_of_total = area_duration / total_fixation_duration,
+    percent_of_total = 100 * proportion_of_total
+  )
+
+# merge with demographics
+test <- merge(area_duration, demographics, by.x = "RECORDING_SESSION_LABEL", by.y = "LAVA_Lab_ID", all.x = TRUE)
+```
+
+
+### 1 Fixations on ROI Signer
+```{r}
+# plot trendline and individual points
+Animals_fix_area_Signer <-  ggplot(
+  test[test$area == "Signer", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "Animals video\nArea of interest Signer (area 1, 8, 9, 10)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+
+# plot by participant 
+Animals_fix_area_Signer_byparticipant <- ggplot(
+  test[test$area == "Signer", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_line(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.6,
+    na.rm = TRUE
+  ) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "animals video\nArea of interest Signer (area 1, 8, 9, 10)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+# plot the plot
+Animals_fix_area_Signer
+Animals_fix_area_Signer_byparticipant
+
+# analysis
+summary(ma1 <- lmer(percent_of_total ~  Age_at_session_months_USE*viewing_repetition +(1|RECORDING_SESSION_LABEL), data=test[test$area=="Signer",]))
+```
+## 1b Fixations on ROI Signer by Age
+```{r}
+# plot trendline and individual points
+Animals_fix_area_Signer_age <-  ggplot(
+  test[test$area == "Signer", ],
+  aes(
+    x = Age_at_session_months_USE,
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Child age in months",
+    y = "Proportion of gaze on area of interest",
+    title = "Animals video\nArea of interest Signer (area 1, 8, 9, 10)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+# plot the plot 
+Animals_fix_area_Signer_age
+
+# analysis
+summary(ma1b <- lmer(percent_of_total ~  Age_at_session_months_USE + (1|RECORDING_SESSION_LABEL), data=test[test$area=="Signer",]))
+
+```
+
+```{r}
+Animals_fix_area_Signer_age <- ggplot(
+  test[test$area == "Signer", ],
+  aes(
+    x = Age_at_session_months_USE,
+    y = percent_of_total
+  )
+) +
+  geom_smooth(
+    aes(
+      group = factor(viewing_repetition),
+      linetype = factor(viewing_repetition)
+    ),
+    method = "lm",
+    se = TRUE,
+    color = "black",
+    na.rm = TRUE
+  ) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_linetype_discrete(name = "Viewing repetition") +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Child age in months",
+    y = "Proportion of gaze on area of interest",
+    title = "Animals video\nArea of interest: Signer (areas 1, 8, 9, 10)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+Animals_fix_area_Signer_age
+```
+
+
+
+
+### 2 Fixations on ROI Animal_Image
+```{r}
+# plot trendline and individual points
+Animals_fix_area_Animal_Image <-  ggplot(
+  test[test$area == "Animal_Image", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "Animals video\nArea of interest Animal_Image (area 2 to 7)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+
+# plot by participant 
+Animals_fix_area_Animal_Image_byparticipant <- ggplot(
+  test[test$area == "Animal_Image", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_line(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.6,
+    na.rm = TRUE
+  ) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "animals video\nArea of interest Animal_Image (area 2 to 7)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+# plot the plot
+Animals_fix_area_Animal_Image
+Animals_fix_area_Animal_Image_byparticipant
+
+# analysis
+summary(ma2 <- lmer(percent_of_total ~  Age_at_session_months_USE*viewing_repetition +(1|RECORDING_SESSION_LABEL), data=test[test$area=="Animal_Image",]))
+```
+## 2b Fixations on ROI Animal_Image by Age
+```{r}
+# plot trendline and individual points
+Animals_fix_area_Animal_Image_age <-  ggplot(
+  test[test$area == "Animal_Image", ],
+  aes(
+    x = Age_at_session_months_USE,
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Child age in months",
+    y = "Proportion of gaze on area of interest",
+    title = "Animals video\nArea of interest Animal_Image (area 2 to 7)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+# plot the plot 
+Animals_fix_area_Animal_Image_age
+
+# analysis
+summary(ma2b <- lmer(percent_of_total ~  Age_at_session_months_USE + (1|RECORDING_SESSION_LABEL), data=test[test$area=="Animal_Image",]))
+
+```
+
+
+
+
+
+
+
+### 3 Fixations on ROI Words
+```{r}
+# plot trendline and individual points
+Animals_fix_area_Words <-  ggplot(
+  test[test$area == "Words", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "Animals video\nArea of interest Words (area 11 to 19)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+
+# plot by participant 
+Animals_fix_area_Words_byparticipant <- ggplot(
+  test[test$area == "Words", ],
+  aes(
+    x = factor(viewing_repetition, levels = c(1, 2, 3)),
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_line(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.6,
+    na.rm = TRUE
+  ) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Viewing repetition",
+    y = "Proportion of gaze on area of interest",
+    title = "animals video\nArea of interest Words (area 11 to 19)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+
+# plot the plot
+Animals_fix_area_Words
+Animals_fix_area_Words_byparticipant
+
+# analysis
+summary(ma3 <- lmer(percent_of_total ~  Age_at_session_months_USE*viewing_repetition +(1|RECORDING_SESSION_LABEL), data=test[test$area=="Words",]))
+# Singularity
+summary(ma3 <- lm(percent_of_total ~  Age_at_session_months_USE*viewing_repetition, data=test[test$area=="Words",]))
+```
+
+## 3b Fixations on ROI Words by Age
+```{r}
+# plot trendline and individual points
+Animals_fix_area_Words_age <-  ggplot(
+  test[test$area == "Words", ],
+  aes(
+    x = Age_at_session_months_USE,
+    y = percent_of_total,
+    group = RECORDING_SESSION_LABEL
+  )
+) +
+  geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
+  geom_point(
+    aes(color = factor(RECORDING_SESSION_LABEL)),
+    alpha = 0.7,
+    size = 3,
+    na.rm = TRUE
+  ) +
+  scale_y_continuous(
+    limits = c(0, 100),
+    breaks = seq(0, 100, by = 20),
+    labels = scales::label_percent(scale = 1)
+  ) +
+  labs(
+    x = "Child age in months",
+    y = "Proportion of gaze on area of interest",
+    title = "Animals video\nArea of interest Words (area 11 to 19)",
+    color = "Recording session"
+  ) +
+  theme_classic()
+
+
+# plot the plot 
+Animals_fix_area_Words_age
+
+# analysis
+summary(ma3b <- lmer(percent_of_total ~  Age_at_session_months_USE + (1|RECORDING_SESSION_LABEL), data=test[test$area=="Words",]))
+
+```
+
+## plot together
+```{r}
+gridExtra::grid.arrange(Animals_fix_area_Signer, Animals_fix_area_Animal_Image, Animals_fix_area_Words)
+
+gridExtra::grid.arrange(Animals_fix_area_Signer_byparticipant, Animals_fix_area_Animal_Image_byparticipant, Animals_fix_area_Words_byparticipant)
+
+or 
+gridExtra::grid.arrange(Animals_fix_area_Signer, Animals_fix_area_Signer_byparticipant,
+                        Animals_fix_area_Animal_Image, Animals_fix_area_Animal_Image_byparticipant, 
+                        Animals_fix_area_Words,Animals_fix_area_Words_byparticipant)
+
+gridExtra::grid.arrange(Animals_fix_area_Signer_age, Animals_fix_area_Animal_Image_age, Animals_fix_area_Words_age)
+
+```
+
+
+
+# TIME BASED ANALYSIS
+##  Timeline plots - animal gaze distribution around onset "Animal"
+```{r}
+# subset which event we care about
+behaviour_of_interest_dataframe <- subset(video_annotations, video_annotations$video=="animals.mp4" & video_annotations$tier=="Animal")
+
+
+# define temporal boundaries of interest window 
+timewindow_of_interest_onset_ms <- 1000 # ms of how much time BEFORE onset of event we want to include in investigation, 
+                                        #positive number because we deduct it
+timewindow_of_interest_offset_ms <- 3000 # ms of time we want to include after onset of event
+
+
+
+# make sure this dataframe does not exist from a previous analysis 
+remove(timewindow_dataframe_all)
+
+# loop through all events and timelock them to the behaviour of interest
+# identify all present behaviours and fill in behaviour_of_interest_dataframe
+for(i in 1:nrow(behaviour_of_interest_dataframe)){
+  # subset current event
+  current_behaviour_of_interest <- behaviour_of_interest_dataframe[i,]
+  
+  # subset all events overlapping with this event 
+  timewindow_dataframe <- subset.data.frame(data_animals, data_animals$video==unique(current_behaviour_of_interest$video) &
+                                              data_animals$CURRENT_FIX_START < current_behaviour_of_interest$onset_ms+timewindow_of_interest_offset_ms & 
+                                              data_animals$CURRENT_FIX_END > current_behaviour_of_interest$onset_ms-timewindow_of_interest_onset_ms)
+  # set onset of behaviour event of interest as 0 
+  timewindow_dataframe$CURRENT_FIX_START <- timewindow_dataframe$CURRENT_FIX_START-unique(current_behaviour_of_interest$onset_ms)
+  timewindow_dataframe$CURRENT_FIX_END <- timewindow_dataframe$CURRENT_FIX_END-unique(current_behaviour_of_interest$onset_ms)
+  # if earlier onset, cut off and replace by onset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_START <- pmax(timewindow_dataframe$CURRENT_FIX_START,-timewindow_of_interest_onset_ms)
+  # if later offset, cut off and replace with offset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_END <- pmin(timewindow_dataframe$CURRENT_FIX_END, timewindow_of_interest_offset_ms)
+  
+  # delete duration, times not true anymore!
+  timewindow_dataframe$duration_ms <- NULL 
+
+  # add information about event of interest
+  timewindow_dataframe <- merge(current_behaviour_of_interest, timewindow_dataframe, all.y = TRUE)
+
+                 # create timewindow_dataframe_all file with all information 
+    if (exists("timewindow_dataframe_all")) {
+          timewindow_dataframe_all <- rbind(timewindow_dataframe_all, timewindow_dataframe)
+          } else {
+            timewindow_dataframe_all <- timewindow_dataframe
+          }
+
+  }
+
+
+
+# create a frame-based time sensitive dataframe for the pre- and post-event dataset
+timebin_df <- data.frame(timebin_ms = seq(from = -timewindow_of_interest_onset_ms, to = timewindow_of_interest_offset_ms, by = 77)) # by 77ms
+
+# add time bin information to the current dataframe
+binned_events <- timewindow_dataframe_all %>% crossing(timebin_df) %>% filter(CURRENT_FIX_START <= timebin_ms & CURRENT_FIX_END >= timebin_ms)
+
+
+# remove helper dataframes
+remove(timebin_df)
+
+# create overview of behaviour distribution across our variables of interest 
+library(dplyr)
+library(tidyr)
+
+all_timebins <- sort(unique(binned_events$timebin_ms))
+all_areas <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  distinct(area) %>%
+  pull(area)
+
+# Count original rows once for the denominator
+event_totals <- binned_events %>%
+  count(
+    timebin_ms,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "n_events"
+  )
+
+# Count each area; a row with multiple areas contributes to each area
+counts_combined <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  count(
+    timebin_ms,
+    area,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "count"
+  ) %>%
+  complete(
+    nesting(RECORDING_SESSION_LABEL, viewing_repetition),
+    timebin_ms = all_timebins,
+    area = all_areas,
+    fill = list(count = 0L)
+  ) %>%
+  left_join(
+    event_totals,
+    by = c("timebin_ms", "RECORDING_SESSION_LABEL", "viewing_repetition")
+  ) %>%
+  mutate(
+    n_events = coalesce(n_events, 0L),
+    prop = if_else(n_events == 0, 0, count / n_events)
+  )
+
+# Create Plot 
+timeline_plot_onsetanimal <- ggplot(counts_combined,aes(x = timebin_ms, y = prop, color = area, group = area)) +
+  geom_smooth(linewidth = 1.2, method = "loess", span = 0.1) +
+  labs(
+    x = "ms before naming event", # TO DO 
+    y = "Proportion of gaze to different gaze locations when animal comes on screen", 
+    title = paste("Distribution of gaze"),
+    color = paste("legend")
+  ) +
+  coord_cartesian(xlim = c(-timewindow_of_interest_onset_ms, timewindow_of_interest_offset_ms), ylim = c(0, 1), clip = "off") +
+  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.5) +
+  theme_minimal()
+
+# plot the plot
+timeline_plot_onsetanimal
+
+```
+
+
+
+##  Timeline plots - animal gaze distribution around onset "Signer"
+```{r}
+# subset which event we care about
+behaviour_of_interest_dataframe <- subset(video_annotations, video_annotations$video=="animals.mp4" & video_annotations$tier=="default")
+
+
+# define temporal boundaries of interest window 
+timewindow_of_interest_onset_ms <- 1000 # ms of how much time BEFORE onset of event we want to include in investigation, 
+                                        #positive number because we deduct it
+timewindow_of_interest_offset_ms <- 3000 # ms of time we want to include after onset of event
+
+
+
+# make sure this dataframe does not exist from a previous analysis 
+remove(timewindow_dataframe_all)
+
+# loop through all events and timelock them to the behaviour of interest
+# identify all present behaviours and fill in behaviour_of_interest_dataframe
+for(i in 1:nrow(behaviour_of_interest_dataframe)){
+  # subset current event
+  current_behaviour_of_interest <- behaviour_of_interest_dataframe[i,]
+  
+  # subset all events overlapping with this event 
+  timewindow_dataframe <- subset.data.frame(data_animals, data_animals$video==unique(current_behaviour_of_interest$video) &
+                                              data_animals$CURRENT_FIX_START < current_behaviour_of_interest$onset_ms+timewindow_of_interest_offset_ms & 
+                                              data_animals$CURRENT_FIX_END > current_behaviour_of_interest$onset_ms-timewindow_of_interest_onset_ms)
+  # set onset of behaviour event of interest as 0 
+  timewindow_dataframe$CURRENT_FIX_START <- timewindow_dataframe$CURRENT_FIX_START-unique(current_behaviour_of_interest$onset_ms)
+  timewindow_dataframe$CURRENT_FIX_END <- timewindow_dataframe$CURRENT_FIX_END-unique(current_behaviour_of_interest$onset_ms)
+  # if earlier onset, cut off and replace by onset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_START <- pmax(timewindow_dataframe$CURRENT_FIX_START,-timewindow_of_interest_onset_ms)
+  # if later offset, cut off and replace with offset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_END <- pmin(timewindow_dataframe$CURRENT_FIX_END, timewindow_of_interest_offset_ms)
+  
+  # delete duration, times not true anymore!
+  timewindow_dataframe$duration_ms <- NULL 
+
+  # add information about event of interest
+  timewindow_dataframe <- merge(current_behaviour_of_interest, timewindow_dataframe, all.y = TRUE)
+
+                 # create timewindow_dataframe_all file with all information 
+    if (exists("timewindow_dataframe_all")) {
+          timewindow_dataframe_all <- rbind(timewindow_dataframe_all, timewindow_dataframe)
+          } else {
+            timewindow_dataframe_all <- timewindow_dataframe
+          }
+
+  }
+
+
+
+# create a frame-based time sensitive dataframe for the pre- and post-event dataset
+timebin_df <- data.frame(timebin_ms = seq(from = -timewindow_of_interest_onset_ms, to = timewindow_of_interest_offset_ms, by = 77)) # by 77ms
+
+# add time bin information to the current dataframe
+binned_events <- timewindow_dataframe_all %>% crossing(timebin_df) %>% filter(CURRENT_FIX_START <= timebin_ms & CURRENT_FIX_END >= timebin_ms)
+
+
+# remove helper dataframes
+remove(timebin_df)
+
+# create overview of behaviour distribution across our variables of interest 
+library(dplyr)
+library(tidyr)
+
+all_timebins <- sort(unique(binned_events$timebin_ms))
+all_areas <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  distinct(area) %>%
+  pull(area)
+
+# Count original rows once for the denominator
+event_totals <- binned_events %>%
+  count(
+    timebin_ms,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "n_events"
+  )
+
+# Count each area; a row with multiple areas contributes to each area
+counts_combined <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  count(
+    timebin_ms,
+    area,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "count"
+  ) %>%
+  complete(
+    nesting(RECORDING_SESSION_LABEL, viewing_repetition),
+    timebin_ms = all_timebins,
+    area = all_areas,
+    fill = list(count = 0L)
+  ) %>%
+  left_join(
+    event_totals,
+    by = c("timebin_ms", "RECORDING_SESSION_LABEL", "viewing_repetition")
+  ) %>%
+  mutate(
+    n_events = coalesce(n_events, 0L),
+    prop = if_else(n_events == 0, 0, count / n_events)
+  )
+
+# Create Plot 
+timeline_plot_ANIMAL_onsetsigner <- ggplot(counts_combined,aes(x = timebin_ms, y = prop, color = area, group = area)) +
+  geom_smooth(linewidth = 1.2, method = "loess", span = 0.1) +
+  labs(
+    x = "ms before naming event", # TO DO 
+    y = "Proportion of gaze to different gaze locations when signer starts signing", 
+    title = paste("Distribution of gaze"),
+    color = paste("legend")
+  ) +
+  coord_cartesian(xlim = c(-timewindow_of_interest_onset_ms, timewindow_of_interest_offset_ms), ylim = c(0, 1), clip = "off") +
+  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.5) +
+  theme_minimal()
+
+# plot the plot
+timeline_plot_ANIMAL_onsetsigner
+
+```
+
+##  Timeline plots - animal gaze distribution around onset "Text"
+```{r}
+# subset which event we care about
+behaviour_of_interest_dataframe <- subset(video_annotations, video_annotations$video=="animals.mp4" & video_annotations$tier=="Text")
+
+
+# define temporal boundaries of interest window 
+timewindow_of_interest_onset_ms <- 1000 # ms of how much time BEFORE onset of event we want to include in investigation, 
+                                        #positive number because we deduct it
+timewindow_of_interest_offset_ms <- 3000 # ms of time we want to include after onset of event
+
+
+
+# make sure this dataframe does not exist from a previous analysis 
+remove(timewindow_dataframe_all)
+
+# loop through all events and timelock them to the behaviour of interest
+# identify all present behaviours and fill in behaviour_of_interest_dataframe
+for(i in 1:nrow(behaviour_of_interest_dataframe)){
+  # subset current event
+  current_behaviour_of_interest <- behaviour_of_interest_dataframe[i,]
+  
+  # subset all events overlapping with this event 
+  timewindow_dataframe <- subset.data.frame(data_animals, data_animals$video==unique(current_behaviour_of_interest$video) &
+                                              data_animals$CURRENT_FIX_START < current_behaviour_of_interest$onset_ms+timewindow_of_interest_offset_ms & 
+                                              data_animals$CURRENT_FIX_END > current_behaviour_of_interest$onset_ms-timewindow_of_interest_onset_ms)
+  # set onset of behaviour event of interest as 0 
+  timewindow_dataframe$CURRENT_FIX_START <- timewindow_dataframe$CURRENT_FIX_START-unique(current_behaviour_of_interest$onset_ms)
+  timewindow_dataframe$CURRENT_FIX_END <- timewindow_dataframe$CURRENT_FIX_END-unique(current_behaviour_of_interest$onset_ms)
+  # if earlier onset, cut off and replace by onset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_START <- pmax(timewindow_dataframe$CURRENT_FIX_START,-timewindow_of_interest_onset_ms)
+  # if later offset, cut off and replace with offset of timewindow of interest
+  timewindow_dataframe$CURRENT_FIX_END <- pmin(timewindow_dataframe$CURRENT_FIX_END, timewindow_of_interest_offset_ms)
+  
+  # delete duration, times not true anymore!
+  timewindow_dataframe$duration_ms <- NULL 
+
+  # add information about event of interest
+  timewindow_dataframe <- merge(current_behaviour_of_interest, timewindow_dataframe, all.y = TRUE)
+
+                 # create timewindow_dataframe_all file with all information 
+    if (exists("timewindow_dataframe_all")) {
+          timewindow_dataframe_all <- rbind(timewindow_dataframe_all, timewindow_dataframe)
+          } else {
+            timewindow_dataframe_all <- timewindow_dataframe
+          }
+
+  }
+
+
+
+# create a frame-based time sensitive dataframe for the pre- and post-event dataset
+timebin_df <- data.frame(timebin_ms = seq(from = -timewindow_of_interest_onset_ms, to = timewindow_of_interest_offset_ms, by = 77)) # by 77ms
+
+# add time bin information to the current dataframe
+binned_events <- timewindow_dataframe_all %>% crossing(timebin_df) %>% filter(CURRENT_FIX_START <= timebin_ms & CURRENT_FIX_END >= timebin_ms)
+
+
+# remove helper dataframes
+remove(timebin_df)
+
+# create overview of behaviour distribution across our variables of interest 
+library(dplyr)
+library(tidyr)
+
+all_timebins <- sort(unique(binned_events$timebin_ms))
+all_areas <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  distinct(area) %>%
+  pull(area)
+
+# Count original rows once for the denominator
+event_totals <- binned_events %>%
+  count(
+    timebin_ms,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "n_events"
+  )
+
+# Count each area; a row with multiple areas contributes to each area
+counts_combined <- binned_events %>%
+  unnest_longer(
+    collapsed_CURRENT_FIX_INTEREST_AREAS,
+    values_to = "area"
+  ) %>%
+  filter(!is.na(area), area != "") %>%
+  count(
+    timebin_ms,
+    area,
+    RECORDING_SESSION_LABEL,
+    viewing_repetition,
+    name = "count"
+  ) %>%
+  complete(
+    nesting(RECORDING_SESSION_LABEL, viewing_repetition),
+    timebin_ms = all_timebins,
+    area = all_areas,
+    fill = list(count = 0L)
+  ) %>%
+  left_join(
+    event_totals,
+    by = c("timebin_ms", "RECORDING_SESSION_LABEL", "viewing_repetition")
+  ) %>%
+  mutate(
+    n_events = coalesce(n_events, 0L),
+    prop = if_else(n_events == 0, 0, count / n_events)
+  )
+
+# Create Plot 
+timeline_plot_ANIMAL_onsettext <- ggplot(counts_combined,aes(x = timebin_ms, y = prop, color = area, group = area)) +
+  geom_smooth(linewidth = 1.2, method = "loess", span = 0.1) +
+  labs(
+    x = "ms before naming event", # TO DO 
+    y = "Proportion of gaze to different gaze locations when text comes on screen", 
+    title = paste("Distribution of gaze"),
+    color = paste("legend")
+  ) +
+  coord_cartesian(xlim = c(-timewindow_of_interest_onset_ms, timewindow_of_interest_offset_ms), ylim = c(0, 1), clip = "off") +
+  geom_vline(xintercept = 0, linetype = "dashed", linewidth = 0.5) +
+  theme_minimal()
+
+# plot the plot
+timeline_plot_ANIMAL_onsettext
+
+```
+
+
+
+
+
 
 
 
@@ -1486,7 +2481,7 @@ wait_fix_duration<- ggplot(test, aes(x = factor(Label), y = percent_of_total)) +
   theme_classic()
 
 
-waitk_fix_face<- ggplot(test[test$Label=="Face",], aes(x = Age_at_session_months_USE, y = percent_of_total)) +
+waitk_fix_face<- ggplot(test[test$area=="Face",], aes(x = Age_at_session_months_USE, y = percent_of_total)) +
   geom_point(aes(color = factor(RECORDING_SESSION_LABEL)), position = position_jitter(width = 0.12, height = 0),
              alpha = 0.7, size = 3, na.rm = TRUE) +
   geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
@@ -1539,7 +2534,7 @@ test <- merge(test, demographics, by.x = "RECORDING_SESSION_LABEL", by.y = "LAVA
 
 
 
-wait_fix_face<- ggplot(test[test$Label=="Face",], aes(x = viewing_repetition, y = percent_of_total)) +
+wait_fix_face<- ggplot(test[test$area=="Face",], aes(x = viewing_repetition, y = percent_of_total)) +
   geom_point(aes(color = factor(RECORDING_SESSION_LABEL)), position = position_jitter(width = 0.12, height = 0),
              alpha = 0.7, size = 3, na.rm = TRUE) +
   geom_smooth(aes(group = 1), method = "lm", se = TRUE, color = "black", na.rm = TRUE) +
